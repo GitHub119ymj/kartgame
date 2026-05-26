@@ -1,5 +1,5 @@
-using UnityEngine.UI;  // required for text
-﻿using System.Collections;
+using UnityEngine.UI;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -19,6 +19,30 @@ public class UIController : MonoBehaviour
   private float lastLapTime;
   private float bestLapTime;
 
+  private void Start()
+  {
+    if (GameManager.Instance != null)
+    {
+      GameManager.Instance.OnStateChanged += OnGameStateChanged;
+    }
+  }
+
+  private void OnDestroy()
+  {
+    if (GameManager.Instance != null)
+    {
+      GameManager.Instance.OnStateChanged -= OnGameStateChanged;
+    }
+  }
+
+  private void OnGameStateChanged(GameState state)
+  {
+    if (UIRacePanel != null)
+    {
+      UIRacePanel.SetActive(state == GameState.Racing || state == GameState.Paused);
+    }
+  }
+
   void Update() {
     if(UpdateUIForPlayer != null) {
       if(UpdateUIForPlayer.CurrentLap != currentLap) {
@@ -26,7 +50,6 @@ public class UIController : MonoBehaviour
         UITextCurrentLap.text = $"LAP: {currentLap}";
       }
 
-      // update the times
       if(UpdateUIForPlayer.CurrentLapTime != currentLapTime) {
         currentLapTime = UpdateUIForPlayer.CurrentLapTime;
         UITextCurrentTime.text = $"TIME: {(int)currentLapTime / 60}:{(currentLapTime) % 60:00.00}";
@@ -40,7 +63,5 @@ public class UIController : MonoBehaviour
         UITextBestLapTime.text = bestLapTime < 1000000 ? $"BEST: {(int)bestLapTime / 60}:{(bestLapTime) % 60:00.00}" : "BEST: ---";
       }
     }
-
-
   }
 }
