@@ -1,85 +1,81 @@
 // credit: https://github.com/coderDarren/Unity3D-Cars
 
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
-public class carMovement : MonoBehaviour {
+public class carMovement : MonoBehaviour, IVehicleController
+{
+    private IVehicleInput inputProvider;
+    private PowerUpEffectManager effectManager;
+    private Rigidbody rb;
+    private float runtimeMotorForce;
 
-	private PowerUpEffectManager effectManager;
+    [Header("Vehicle Config (optional, overrides inspector defaults)")]
+    public VehicleConfig config;
+    public float maxSteerAngle = 15;
+    public float motorForce = 500;
 
-	private void Start()
-	{
-		effectManager = GetComponent<PowerUpEffectManager>();
-	}
+    [Header("Wheel References")]
+    public WheelCollider frontDriverW, frontPassengerW;
+    public WheelCollider rearDriverW, rearPassengerW;
+    public Transform frontDriverT, frontPassengerT;
+    public Transform rearDriverT, rearPassengerT;
 
-	public void GetInput()
-	{
-		if (effectManager != null && effectManager.IsSpinning())
-		{
-			m_horizontalInput = 0;
-			m_verticalInput = 0;
-			return;
-		}
+    private float m_horizontalInput;
+    private float m_verticalInput;
 
-		m_horizontalInput = Input.GetAxis("Horizontal");
-		m_verticalInput = -Input.GetAxis("Vertical");
+    // IVehicleController implementation
+    public float MotorForce
+    {
+        get => runtimeMotorForce;
+        set => runtimeMotorForce = value;
+    }
 
-		if (effectManager != null && effectManager.IsReversed())
-		{
-			m_horizontalInput = -m_horizontalInput;
-			m_verticalInput = -m_verticalInput;
-		}
-	}
+    public float MaxSteerAngle => config != null ? config.maxSteerAngle : maxSteerAngle;
 
-	private void Steer()
-	{
-		m_steeringAngle = maxSteerAngle * m_horizontalInput;
-		frontDriverW.steerAngle = m_steeringAngle;
-		frontPassengerW.steerAngle = m_steeringAngle;
-	}
+    public float CurrentSpeed => rb != null ? rb.velocity.magnitude : 0f;
 
-	private void Accelerate()
-	{
-		frontDriverW.motorTorque = m_verticalInput * motorForce;
-		frontPassengerW.motorTorque = m_verticalInput * motorForce;
-	}
+    private void Start()
+    {
+        inputProvider = new KeyboardInput();
+        effectManager = GetComponent<PowerUpEffectManager>();
+        rb = GetComponent<Rigidbody>();
+        runtimeMotorForce = config != null ? config.motorForce : motorForce;
+    }
 
-	private void UpdateWheelPoses()
-	{
-		UpdateWheelPose(frontDriverW, frontDriverT);
-		UpdateWheelPose(frontPassengerW, frontPassengerT);
-		UpdateWheelPose(rearDriverW, rearDriverT);
-		UpdateWheelPose(rearPassengerW, rearPassengerT);
-	}
+    private void FixedUpdate()
+    {
+        ReadInput();
+        VehiclePhysics.Steer(m_horizontalInput, MaxSteerAngle, frontDriverW, frontPassengerW);
+        VehiclePhysics.Accelerate(m_verticalInput, MotorForce, frontDriverW, frontPassengerW);
+        VehiclePhysics.UpdateWheelPoses(
+            frontDriverW, frontDriverT, frontPassengerW, frontPassengerT,
+            rearDriverW, rearDriverT, rearPassengerW, rearPassengerT);
+    }
 
-	private void UpdateWheelPose(WheelCollider _collider, Transform _transform)
-	{
-		Vector3 _pos = _transform.position;
-		Quaternion _quat = _transform.rotation;
+    private void ReadInput()
+    {
+        if (effectManager != null && effectManager.IsEffectActive(PowerUpType.YellowSpin))
+        {
+            m_horizontalInput = 0;
+            m_verticalInput = 0;
+            return;
+        }
 
-		_collider.GetWorldPose(out _pos, out _quat);
+        m_horizontalInput = inputProvider.Horizontal;
+        m_verticalInput = inputProvider.Vertical;
 
-		_transform.position = _pos;
-		_transform.rotation = _quat;
-	}
+        if (effectManager != null && effectManager.IsEffectActive(PowerUpType.BlueReverse))
+        {
+            m_horizontalInput = -m_horizontalInput;
+            m_verticalInput = -m_verticalInput;
+        }
+    }
 
-	private void FixedUpdate()
-	{
-		GetInput();
-		Steer();
-		Accelerate();
-		UpdateWheelPoses();
-	}
-
-	private float m_horizontalInput;
-	private float m_verticalInput;
-	private float m_steeringAngle;
-
-	public WheelCollider frontDriverW, frontPassengerW;
-	public WheelCollider rearDriverW, rearPassengerW;
-	public Transform frontDriverT, frontPassengerT;
-	public Transform rearDriverT, rearPassengerT;
-	public float maxSteerAngle = 15;
-	public float motorForce = 500;
+    /// <summary>
+    /// Allows runtime input source switching (e.g., from keyboard to gamepad or AI).
+    /// </summary>
+    public void SetInputProvider(IVehicleInput provider)
+    {
+        inputProvider = provider;
+    }
 }

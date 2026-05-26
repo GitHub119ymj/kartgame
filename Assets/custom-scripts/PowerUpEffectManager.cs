@@ -1,96 +1,80 @@
-using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// Manages power-up effects using the Strategy pattern.
+/// Each power-up type is handled by an IPowerUpEffect implementation.
+/// To add a new power-up type: create a new IPowerUpEffect class and register it in InitializeEffects().
+/// No existing effect code needs modification.
+/// </summary>
 public class PowerUpEffectManager : MonoBehaviour
 {
-    private carMovement movement;
-    private bool isReversed = false;
-    private bool isBoosted = false;
-    private bool isSpinning = false;
-    private float originalMotorForce;
+    private Dictionary<PowerUpType, IPowerUpEffect> effects = new Dictionary<PowerUpType, IPowerUpEffect>();
+    private Coroutine currentEffectCoroutine;
+    private IPowerUpEffect currentEffect;
+    private IVehicleController controller;
+    private bool initialized;
+
+    private void Awake()
+    {
+        controller = GetComponent<IVehicleController>();
+    }
 
     private void Start()
     {
-        movement = GetComponent<carMovement>();
-        if (movement != null)
-        {
-            originalMotorForce = movement.motorForce;
-        }
+        InitializeEffects();
+        initialized = true;
+    }
+
+    /// <summary>
+    /// Register all power-up effect strategies here.
+    /// Add new types by creating a new IPowerUpEffect and adding it to this method.
+    /// </summary>
+    private void InitializeEffects()
+    {
+        RegisterEffect(new SpinEffect());
+        RegisterEffect(new BoostEffect(controller));
+        RegisterEffect(new ReverseEffect());
+    }
+
+    private void RegisterEffect(IPowerUpEffect effect)
+    {
+        effects[effect.Type] = effect;
     }
 
     public void ApplyPowerUp(PowerUpType type, float duration)
     {
-        switch (type)
-        {
-            case PowerUpType.YellowSpin:
-                StopAllCoroutines();
-                StartCoroutine(SpinEffect(duration));
-                break;
-            case PowerUpType.RedBoost:
-                StopAllCoroutines();
-                StartCoroutine(BoostEffect(duration));
-                break;
-            case PowerUpType.BlueReverse:
-                StopAllCoroutines();
-                StartCoroutine(ReverseEffect(duration));
-                break;
-        }
-    }
+        if (!initialized) InitializeEffects();
 
-    private IEnumerator SpinEffect(float duration)
-    {
-        isSpinning = true;
-        float elapsed = 0f;
-        Rigidbody rb = GetComponent<Rigidbody>();
-
-        while (elapsed < duration)
+        // Cancel current effect before applying new one
+        if (currentEffectCoroutine != null)
         {
-            elapsed += Time.deltaTime;
-            if (rb != null)
+            StopCoroutine(currentEffectCoroutine);
+            if (currentEffect != null && currentEffect.IsActive)
             {
-                rb.angularVelocity = new Vector3(0, 180f * Mathf.Deg2Rad, 0);
+                currentEffect.Cancel();
             }
-            yield return null;
+            currentEffectCoroutine = null;
+            currentEffect = null;
         }
 
-        if (rb != null)
+        if (effects.TryGetValue(type, out var effect))
         {
-            rb.angularVelocity = Vector3.zero;
+            currentEffect = effect;
+            currentEffectCoroutine = StartCoroutine(effect.Apply(gameObject, duration));
         }
-        isSpinning = false;
     }
 
-    private IEnumerator BoostEffect(float duration)
+    /// <summary>
+    /// Check if a specific power-up effect is currently active.
+    /// Used by vehicle controllers to modify input/behavior accordingly.
+    /// </summary>
+    public bool IsEffectActive(PowerUpType type)
     {
-        isBoosted = true;
-        if (movement != null)
-        {
-            movement.motorForce = originalMotorForce * 2.5f;
-        }
-
-        yield return new WaitForSeconds(duration);
-
-        if (movement != null)
-        {
-            movement.motorForce = originalMotorForce;
-        }
-        isBoosted = false;
+        return effects.TryGetValue(type, out var effect) && effect.IsActive;
     }
 
-    private IEnumerator ReverseEffect(float duration)
-    {
-        isReversed = true;
-        yield return new WaitForSeconds(duration);
-        isReversed = false;
-    }
-
-    public bool IsReversed()
-    {
-        return isReversed;
-    }
-
-    public bool IsSpinning()
-    {
-        return isSpinning;
-    }
+    // Backward-compatible convenience methods
+    public bool IsSpinning() => IsEffectActive(PowerUpType.YellowSpin);
+    public bool IsReversed() => IsEffectActive(PowerUpType.BlueReverse);
 }

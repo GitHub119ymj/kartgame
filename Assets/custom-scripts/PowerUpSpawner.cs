@@ -9,6 +9,9 @@ public class PowerUpSpawner : MonoBehaviour
     public float powerUpDuration = 3f;
     public float cylinderSize = 1f;
 
+    [Header("PowerUp Configs (optional, overrides inspector defaults)")]
+    public List<PowerUpConfig> powerUpConfigs;
+
     private void Start()
     {
         if (spawnPoints == null || spawnPoints.Count == 0)
@@ -34,9 +37,43 @@ public class PowerUpSpawner : MonoBehaviour
         if (spawnPoints.Count == 0) return;
 
         Transform spawnPoint = spawnPoints[Random.Range(0, spawnPoints.Count)];
-        PowerUpType randomType = (PowerUpType)Random.Range(0, 3);
 
-        GameObject powerUpObject = CreatePowerUpCylinder(randomType);
+        // Use config-based spawning if configs are available
+        if (powerUpConfigs != null && powerUpConfigs.Count > 0)
+        {
+            SpawnFromConfig(spawnPoint);
+            return;
+        }
+
+        // Fallback: original behavior using inspector defaults
+        SpawnDefault(spawnPoint);
+    }
+
+    private void SpawnFromConfig(Transform spawnPoint)
+    {
+        PowerUpConfig cfg = powerUpConfigs[Random.Range(0, powerUpConfigs.Count)];
+
+        GameObject powerUpObject = CreatePowerUpCylinder(cfg.type, cfg.displayColor, cfg.cylinderSize);
+        powerUpObject.transform.position = spawnPoint.position;
+        powerUpObject.transform.rotation = spawnPoint.rotation;
+
+        PowerUp powerUp = powerUpObject.AddComponent<PowerUp>();
+        powerUp.type = cfg.type;
+        powerUp.duration = cfg.duration;
+        powerUp.rotationSpeed = cfg.rotationSpeed;
+        powerUp.config = cfg;
+
+        Rigidbody rb = powerUpObject.AddComponent<Rigidbody>();
+        rb.isKinematic = true;
+        rb.useGravity = false;
+    }
+
+    private void SpawnDefault(Transform spawnPoint)
+    {
+        PowerUpType randomType = (PowerUpType)Random.Range(0, 3);
+        Color color = GetDefaultColor(randomType);
+
+        GameObject powerUpObject = CreatePowerUpCylinder(randomType, color, cylinderSize);
         powerUpObject.transform.position = spawnPoint.position;
         powerUpObject.transform.rotation = spawnPoint.rotation;
 
@@ -49,29 +86,27 @@ public class PowerUpSpawner : MonoBehaviour
         rb.useGravity = false;
     }
 
-    private GameObject CreatePowerUpCylinder(PowerUpType type)
+    private static Color GetDefaultColor(PowerUpType type)
+    {
+        switch (type)
+        {
+            case PowerUpType.YellowSpin: return Color.yellow;
+            case PowerUpType.RedBoost: return Color.red;
+            case PowerUpType.BlueReverse: return Color.blue;
+            default: return Color.white;
+        }
+    }
+
+    private GameObject CreatePowerUpCylinder(PowerUpType type, Color color, float size)
     {
         GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        cylinder.transform.localScale = new Vector3(cylinderSize, cylinderSize * 0.5f, cylinderSize);
+        cylinder.transform.localScale = new Vector3(size, size * 0.5f, size);
         cylinder.name = "PowerUp_" + type.ToString();
         cylinder.tag = "PowerUp";
 
         Renderer renderer = cylinder.GetComponent<Renderer>();
         Material material = new Material(Shader.Find("Standard"));
-
-        switch (type)
-        {
-            case PowerUpType.YellowSpin:
-                material.color = Color.yellow;
-                break;
-            case PowerUpType.RedBoost:
-                material.color = Color.red;
-                break;
-            case PowerUpType.BlueReverse:
-                material.color = Color.blue;
-                break;
-        }
-
+        material.color = color;
         renderer.material = material;
 
         Collider collider = cylinder.GetComponent<Collider>();

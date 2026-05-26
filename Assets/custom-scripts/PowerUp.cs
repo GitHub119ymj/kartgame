@@ -13,6 +13,9 @@ public class PowerUp : MonoBehaviour
     public float duration = 3f;
     public float rotationSpeed = 90f;
 
+    [Header("Config Reference (optional)")]
+    public PowerUpConfig config;
+
     private void Start()
     {
         Collider collider = GetComponent<Collider>();
